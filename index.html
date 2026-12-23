@@ -148,7 +148,7 @@ button.danger:hover{border-color:var(--bad)}
   <section class="signin" aria-label="Masuk">
     <div><h1 style="font-size:20px">Masuk</h1><p class="sub">Gunakan akun petugas untuk membuka dashboard.</p></div>
     <form id="loginForm" autocomplete="off">
-      <label for="u">Email petugas<input id="u" name="u" type="email" required autocomplete="username"></label>
+      <label for="u">Username atau email<input id="u" name="u" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label for="p">Kata sandi<input id="p" name="p" type="password" required></label>
       <p class="err" id="err" role="alert"></p>
       <button class="btn-main" type="submit">Masuk ke dashboard</button>
@@ -307,6 +307,9 @@ let DATA=[],CSRF='',META={},sortKey='n',sortDir=1,editId=0,IMP=null;
 /* ---------- Komunikasi dengan Supabase (database dan login) ---------- */
 const CFG=window.BSM_CONFIG||{};
 const AKEY='bsm-auth';
+const DOMAIN='@bsm.local';
+const keEmail=u=>{u=String(u||'').trim().toLowerCase();return u.includes('@')?u:u+DOMAIN};
+const namaUser=e=>String(e||'').replace(DOMAIN,'');
 let AUTH=null;
 const saveAuth=a=>{AUTH=a;try{a?localStorage.setItem(AKEY,JSON.stringify(a)):localStorage.removeItem(AKEY)}catch(e){}};
 const loadAuth=()=>{try{AUTH=JSON.parse(localStorage.getItem(AKEY)||'null')}catch(e){AUTH=null}};
@@ -322,7 +325,7 @@ async function tokenReq(grant,body){
   if(!r.ok){
     const m=String(j.error_description||j.msg||j.message||'');
     if(r.status===429||/rate limit|too many/i.test(m))throw new Error('Terlalu banyak percobaan. Coba lagi beberapa menit lagi.');
-    if(grant==='password'&&r.status>=400&&r.status<500)throw new Error('Email atau kata sandi salah.');
+    if(grant==='password'&&r.status>=400&&r.status<500)throw new Error('Username/email atau kata sandi salah.');
     throw new Error(m||('Gagal masuk ('+r.status+').'));
   }
   saveAuth({access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+(j.expires_in||3600),email:(j.user&&j.user.email)||(AUTH&&AUTH.email)||''});
@@ -347,8 +350,8 @@ async function api(action,body){
   switch(action){
     case 'public':return rpc('public_counts',{},false);
     case 'me':{loadAuth();if(!AUTH)return {auth:false};
-      try{if(AUTH.exp-30<Date.now()/1000)await refreshAuth();return {auth:true,user:AUTH.email,csrf:''}}catch(e){saveAuth(null);return {auth:false}}}
-    case 'login':await tokenReq('password',{email:String(body.user||'').trim(),password:body.pass});return {ok:true,user:AUTH.email,csrf:''};
+      try{if(AUTH.exp-30<Date.now()/1000)await refreshAuth();return {auth:true,user:namaUser(AUTH.email),csrf:''}}catch(e){saveAuth(null);return {auth:false}}}
+    case 'login':await tokenReq('password',{email:keEmail(body.user),password:body.pass});return {ok:true,user:namaUser(AUTH.email),csrf:''};
     case 'logout':{try{if(AUTH)await http('/auth/v1/logout',{method:'POST',headers:hdr(AUTH.access)})}catch(e){}saveAuth(null);return {ok:true}}
     case 'list':return rpc('fn_list',{},true);
     case 'riwayat':return rpc('fn_riwayat',{},true);
